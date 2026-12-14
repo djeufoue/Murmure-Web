@@ -1,0 +1,36 @@
+node_modules/
+dist/
+.angular/
+**/bin/
+**/obj/
+**/App_Data/
+work/
+.env
+.env.*
+!.env.example
+*.pfx
+*.pem
+*.db
+*.db-shm
+*.db-wal
+.vs/
+**/TestResults/
+**/wwwroot/
+
+# Local credentials and private configuration
+**/secrets.json
+**/appsettings.Local.json
+**/appsettings.*.Local.json
+*.key
+*.p12
+
+**/appsettings.Development.json
+
+# Runtime deployment secrets and private backup archives
+deploy/secrets/
+deploy/.approved
+deploy/.approval-used
+deploy/.release.lock
+**/appsettings.Production.json
+*.bak
+*.trn

@@ -1,0 +1,79 @@
+<dialog
+  #panel
+  aria-label="Appel Murmure"
+  (cancel)="$event.preventDefault(); leave()"
+  [attr.data-state]="status()"
+>
+  <audio #sound autoplay></audio>
+  <video #remote muted autoplay playsinline class="remote" [class.visible]="remoteVideo()"></video>
+  <video
+    #local
+    autoplay
+    muted
+    playsinline
+    class="local"
+    [class.visible]="camera()"
+    [class.mirror]="mirrored()"
+  ></video>
+  @if (active(); as call) {
+    <header>
+      <small>Murmure · {{ call.signal.video ? 'Vidéo' : 'Audio' }}</small>
+      <h2>{{ call.contact.peer.displayName }}</h2>
+      <span role="status">{{ labels[status()] }} {{ duration() }}</span>
+    </header>
+    @if (!remoteVideo()) {
+      <div class="portrait">{{ call.contact.peer.displayName.slice(0, 1).toUpperCase() }}</div>
+    }
+    <footer>
+      @if (playback()) {
+        <button class="listen" (click)="play()">Activer le son</button>
+      }
+      @if (interruption()) {
+        <p role="status">{{ interruption() }}</p>
+      }
+      @if (hint()) {
+        <p>{{ hint() }}</p>
+      }
+      @if (status() === 'incoming' && occupied()) {
+        <p>Terminez la capture en cours pour répondre.</p>
+      }
+      <div class="buttons">
+        @if (status() === 'incoming') {
+          <button class="accept" (click)="accept()" [disabled]="occupied()">Décrocher</button>
+        }
+        @if (call.peer && status() !== 'incoming') {
+          <button class="mute" [attr.aria-pressed]="muted()" (click)="mute()">
+            {{ muted() ? 'Réactiver' : 'Muet' }}
+          </button>
+          @if (call.signal.video) {
+            <button class="toggle" [disabled]="switching()" (click)="video()">
+              {{ camera() ? 'Couper vidéo' : 'Activer vidéo' }}
+            </button>
+            @if (camera()) {
+              <button
+                class="flip"
+                [disabled]="switching() || single()"
+                (click)="video(true)"
+                [attr.aria-label]="single() ? 'Caméra unique' : 'Changer de caméra'"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M2 9V6h5l2-3h6l2 3h5v4M22 15v5H2v-6M7 13a5 5 0 0 1 9-3l1 2m0-4v4h-4m4 2a5 5 0 0 1-9 2l-1-2m0 4v-4h4"
+                  />
+                </svg>
+              </button>
+            }
+          }
+        }
+        <button class="hangup" (click)="leave()">
+          {{
+            status() === 'incoming' ? 'Refuser' : status() === 'outgoing' ? 'Annuler' : 'Raccrocher'
+          }}
+        </button>
+      </div>
+    </footer>
+  }
+</dialog>
+@if (!active() && status()) {
+  <div class="result" role="status">{{ labels[status()] }} {{ hint() }}</div>
+}

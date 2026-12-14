@@ -1,0 +1,247 @@
+:root {
+  color-scheme: light;
+  --ink: #193f3a;
+  --muted: #758b83;
+  --green: #316959;
+  --mint: #e7f0e9;
+  --cream: #f7f8f2;
+  --line: #e4e9e1;
+  --serif: Georgia, 'Times New Roman', serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--cream);
+  font-family: 'Segoe UI', Arial, sans-serif;
+  color: var(--ink);
+  font-size: 14px;
+}
+button,
+input,
+textarea {
+  font: inherit;
+}
+button,
+a,
+input,
+textarea {
+  outline-offset: 4px;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+input,
+textarea {
+  width: 100%;
+  border: 1px solid #dce4dc;
+  border-radius: 10px;
+  padding: 13px 15px;
+  background: #fff;
+  color: var(--ink);
+}
+input:focus,
+textarea:focus {
+  outline: 2px solid #9db9a9;
+  border-color: transparent;
+}
+textarea {
+  resize: vertical;
+}
+button {
+  border: 0;
+}
+a {
+  color: inherit;
+}
+code {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  display: block;
+  font-size: 12px;
+  line-height: 1.8;
+}
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid #809c55;
+}
+summary {
+  cursor: pointer;
+}
+details {
+  font-size: 12px;
+}
+details p {
+  margin: 12px 0;
+}
+label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  margin: 18px 0 8px;
+}
+small {
+  color: var(--muted);
+}
+::selection {
+  background: #d0e4d7;
+}
+
+/* Only the message list scrolls while a touch conversation is open. */
+.shell.handheld.in-chat {
+  position: fixed;
+  inset-inline: 0;
+  top: var(--offset, 0);
+  height: 100vh;
+  height: var(--available, 100dvh);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+}
+.shell.handheld.in-chat :is(.masthead, .page-footer, .composer-caption, .emoji-toggle) {
+  display: none;
+}
+.shell.handheld.in-chat .messenger {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+.shell.handheld.in-chat .composer-area {
+  padding: 5px 8px max(5px, env(safe-area-inset-bottom));
+}
+.shell.handheld.keyboard.in-chat .composer-area {
+  padding-bottom: 4px;
+}
+.shell.handheld.in-chat .composer {
+  padding: 3px 5px;
+  gap: 4px;
+  border-radius: 23px;
+}
+.shell.handheld.in-chat .composer textarea {
+  font-size: 16px;
+  max-height: min(calc(6lh + 16px), max(40px, calc(var(--available) * 0.32)));
+}
+.shell.handheld.in-chat .bubble > p {
+  font-size: 15px;
+}
+.shell.handheld.in-chat .chat-header {
+  height: 58px;
+  padding: 6px;
+  gap: 5px;
+  flex: none;
+}
+.shell.handheld.in-chat .encryption-strip {
+  padding: 5px;
+  gap: 5px;
+}
+.shell.handheld.in-chat .messages {
+  scroll-behavior: auto;
+  gap: 8px;
+  padding: 10px;
+}
+.shell.handheld.in-chat .message-row {
+  flex: none;
+}
+.shell.handheld.in-chat .composer :is(.plus, .send, .microphone) {
+  height: 42px;
+  width: 42px;
+}
+@media (max-height: 500px) {
+  .shell.handheld.in-chat .chat-header {
+    height: 44px;
+  }
+  .shell.handheld.in-chat .encryption-strip {
+    padding: 2px;
+  }
+  .shell.handheld.in-chat .composer-area:has(.file-draft, .quote-selection) {
+    max-height: 60%;
+    overflow: auto;
+  }
+}
+
+.chat-header .dial {
+  margin-left: auto;
+  display: flex;
+}
+.chat-header .dial button {
+  background: transparent;
+  color: var(--green);
+  width: 42px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+.dial svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.shell .dial + .refresh {
+  margin-left: 0;
+}
+.shell .peer-profile-link div {
+  min-width: 0;
+}
+.shell .peer-profile-link :is(h2, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .shell .chat-header .dial + button.text-button.refresh {
+    font-size: 0;
+    padding: 4px;
+    min-width: 32px;
+    height: 42px;
+  }
+  .shell .dial + .refresh:after {
+    content: '↻';
+    font-size: 20px;
+  }
+  .shell .peer-profile-link {
+    gap: 5px;
+  }
+}
+@media (max-width: 359px) {
+  .shell .peer-profile-link .avatar {
+    display: none;
+  }
+}
+
+.shell .conversation-info .missed-badge {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #a33342;
+  font-size: 12px;
+  font-weight: 600;
+}
+.missed-badge svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Murmure.Api/Murmure.Api.csproj" />
+  <Project Path="tests/Murmure.Api.Tests/Murmure.Api.Tests.csproj" />
+</Solution>

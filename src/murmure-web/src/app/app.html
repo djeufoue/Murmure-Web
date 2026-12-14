@@ -1,0 +1,1265 @@
+<app-call
+  (incoming)="picker?.interruptCapture()"
+  #phone
+  [contacts]="conversations()"
+  [owner]="me()"
+  [key]="privateKey"
+  [occupied]="!!voiceRecorder?.recording() || !!voiceRecorder?.starting() || preparingFile()"
+/>
+<div
+  class="shell"
+  chatViewport
+  #layout="viewport"
+  [class.in-chat]="selected() && unlocked()"
+  (pointerdown)="recordUserActivity()"
+  (keydown)="recordUserActivity()"
+>
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="Murmure, accueil"
+      ><span class="brand-icon">m</span>Murmure<span class="brand-dot">.</span></a
+    >
+    <div class="masthead-right">
+      <span class="private-badge"><span class="tiny-lock">◇</span> Un espace à vous</span>
+      @if (localDevelopment()) {
+        <span class="local-badge">VERSION LOCALE</span>
+      }
+    </div>
+  </header>
+  @if (notice()) {
+    <div class="notice" role="status">
+      {{ notice() }}<button (click)="notice.set('')" aria-label="Fermer le message">×</button>
+    </div>
+  }
+  @if (sessionUnavailable()) {
+    <main class="vault-page">
+      <section class="auth-card vault-card">
+        <h2>Connexion interrompue</h2>
+        <p>Impossible de vérifier votre session. Vos données restent sur cet appareil.</p>
+        <button class="primary wide" [disabled]="busy()" (click)="run('initialize')">
+          Réessayer
+        </button>
+      </section>
+    </main>
+  } @else if (!ready()) {
+    <div class="loading">Ouverture de votre espace…</div>
+  } @else if (!me()) {
+    <main class="welcome">
+      <section class="intro">
+        <span class="eyebrow">LES MOTS RESTENT ENTRE VOUS</span>
+        <h1>Un peu moins de bruit.<br /><em>Un peu plus de vous.</em></h1>
+        <p>Un espace simple pour se retrouver, échanger et garder ses conversations privées.</p>
+        <div class="illustration" aria-hidden="true">
+          <div class="orbit o1"></div>
+          <div class="orbit o2"></div>
+          <div class="note n1">
+            <span class="mini-avatar">A</span
+            ><span>Juste entre nous.<i></i><i class="short"></i></span><b>✓✓</b>
+          </div>
+          <div class="note n2">C'est aussi simple que ça.<span>♡</span></div>
+          <div class="floating-lock">◇</div>
+        </div>
+        <div class="promises">
+          <span>◇ Chiffré de bout en bout</span><span>↗ Sans numéro de téléphone</span>
+        </div>
+      </section>
+      <section class="auth-card">
+        <span class="eyebrow">BIENVENUE CHEZ VOUS</span>
+        @if (authMode === 'login') {
+          <h2>Ouvrir mon espace</h2>
+          <p>Votre email reste privé. Vos proches vous retrouvent par pseudonyme.</p>
+        } @else if (authMode === 'reset') {
+          <h2>Définir mon mot de passe</h2>
+          <p>
+            Première connexion avec un mot de passe ou oubli ? Un code par email vous permet de
+            choisir un nouveau mot de passe.
+          </p>
+        } @else {
+          <h2>Créer un compte</h2>
+          <p>Confirmez votre adresse par email, puis choisissez votre mot de passe.</p>
+        }
+        <form (ngSubmit)="run('submitAuth')" ngNativeValidate>
+          <label for="email">Adresse email</label>
+          <input
+            id="email"
+            type="email"
+            name="email"
+            [(ngModel)]="email"
+            required
+            maxlength="254"
+            placeholder="vous@exemple.fr"
+            autocomplete="username"
+            [readOnly]="!!challengeId || busy()"
+          />
+          @if (authMode === 'login') {
+            <label for="password">Mot de passe</label>
+            <input
+              id="password"
+              type="password"
+              name="password"
+              required
+              [(ngModel)]="password"
+              autocomplete="current-password"
+              maxlength="256"
+            />
+            <button class="primary wide" [disabled]="busy()" type="submit">
+              Se connecter <span>→</span>
+            </button>
+          } @else if (!challengeId) {
+            <button class="primary wide" [disabled]="busy()" type="submit">
+              Recevoir mon code <span>→</span>
+            </button>
+          } @else {
+            @if (localMailbox) {
+              <details class="mailbox">
+                <summary (click)="run('loadInbox')">Ouvrir la boîte email de démonstration</summary>
+                @for (mail of inbox(); track mail.challengeId) {
+                  <div class="mail">
+                    <strong>{{ mail.code }}</strong>
+                  </div>
+                }
+              </details>
+            }
+            <label for="code">Code de vérification</label>
+            <input
+              id="code"
+              class="code-input"
+              name="code"
+              [(ngModel)]="code"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="5"
+              minlength="5"
+              pattern="[0-9]{5}"
+              required
+              placeholder="•••••"
+            />
+            <small class="auth-help">Code à cinq chiffres valable 10 minutes.</small>
+            <label for="new-password">Nouveau mot de passe</label>
+            <input
+              id="new-password"
+              type="password"
+              name="newPassword"
+              required
+              [(ngModel)]="password"
+              autocomplete="new-password"
+              minlength="6"
+              maxlength="256"
+              aria-describedby="password-help"
+            />
+            <small id="password-help" class="auth-help"
+              >De 6 à 128 caractères. Les chiffres seuls sont acceptés. Évitez les suites et les
+              répétitions.</small
+            >
+            <label for="confirmation">Confirmer le mot de passe</label>
+            <input
+              id="confirmation"
+              type="password"
+              name="confirmation"
+              required
+              [(ngModel)]="confirmation"
+              autocomplete="new-password"
+              maxlength="256"
+            />
+            @if (authMode === 'reset') {
+              <small class="auth-help"
+                >Vos sessions seront fermées. Le secret de récupération de votre coffre reste le
+                même.</small
+              >
+            }
+            <button class="primary wide" [disabled]="busy()" type="submit">
+              {{ authMode === 'reset' ? 'Enregistrer le mot de passe' : 'Créer mon compte' }}
+              <span>→</span>
+            </button>
+          }
+        </form>
+        <div class="auth-links">
+          @if (authMode === 'login') {
+            <button
+              class="text-button"
+              id="reset"
+              [disabled]="busy()"
+              (click)="selectAuthMode('reset')"
+            >
+              Mot de passe oublié ou à définir ?
+            </button>
+            <button
+              class="text-button"
+              id="register"
+              [disabled]="busy()"
+              (click)="selectAuthMode('register')"
+            >
+              Créer un compte
+            </button>
+          } @else {
+            <button class="text-button" [disabled]="busy()" (click)="selectAuthMode('login')">
+              Retour à la connexion
+            </button>
+            @if (challengeId) {
+              <button class="text-button" [disabled]="busy()" (click)="selectAuthMode(authMode)">
+                Changer d’adresse ou renvoyer un code
+              </button>
+            }
+          }
+        </div>
+        @if (emailDelivery() === 'local') {
+          <div class="dev-note">
+            Essai local sans envoi réel. Utilisez une adresse fictive et un mot de passe de test.
+          </div>
+        }
+      </section>
+    </main>
+  } @else if (!unlocked()) {
+    <main class="vault-page">
+      <section class="auth-card vault-card">
+        <span class="eyebrow">VOTRE COFFRE PERSONNEL</span>
+        @if (!me()!.publicKey) {
+          <h2>Faisons connaissance.</h2>
+          <p>
+            Choisissez comment vos proches vous verront. Votre email n'apparaîtra pas sur votre
+            profil.
+          </p>
+          <label for="name">Nom affiché</label
+          ><input id="name" [(ngModel)]="displayName" maxlength="60" placeholder="Alex" />
+          <label for="handle">Pseudonyme unique</label
+          ><input
+            id="handle"
+            [(ngModel)]="handle"
+            maxlength="30"
+            placeholder="alex.murmure"
+            autocapitalize="off"
+          />
+          @if (!generatedSecret) {
+            <button
+              class="primary wide"
+              [disabled]="busy() || !displayName || !handle"
+              (click)="run('generateAccountKeys')"
+            >
+              Créer mon coffre <span>◇</span>
+            </button>
+          } @else {
+            <div class="recovery">
+              <strong>Conservez votre secret de récupération</strong>
+              <p>
+                Il vous permettra de retrouver vos messages si vous perdez vos appareils. Murmure ne
+                peut pas le récupérer pour vous.
+              </p>
+              <code>{{ generatedSecret }}</code><button
+                class="secondary wide"
+                (click)="downloadSecret()"
+              >
+                Télécharger mon secret
+              </button>
+              <label class="checkbox"
+                ><input type="checkbox" [(ngModel)]="secretSaved" />J'ai conservé mon secret dans un
+                endroit sûr.</label
+              >
+            </div>
+            <button
+              class="primary wide"
+              [disabled]="busy() || !secretSaved"
+              (click)="run('completeAccountSetup')"
+            >
+              Commencer à discuter →
+            </button>
+          }
+        } @else if (resettingVault) {
+          <h2>Réinitialiser mon coffre</h2>
+          <p>
+            Vous gardez votre compte, vos contacts et vos paramètres. Les autres sessions seront
+            fermées. Vos contacts seront avertis du changement de clé et garderont leur copie des
+            échanges.
+          </p>
+          <label class="checkbox">
+            <input
+              type="checkbox"
+              id="confirm-loss"
+              [(ngModel)]="confirmLoss"
+              [disabled]="busy() || !!challengeId"
+            />
+            Je comprends que ce nouveau coffre ne pourra plus ouvrir mes anciens messages, photos et
+            documents.
+          </label>
+          @if (!challengeId) {
+            <button
+              class="primary wide"
+              id="vault-request"
+              [disabled]="busy() || !confirmLoss"
+              (click)="run('requestVaultCode')"
+            >
+              Recevoir le code par email
+            </button>
+          } @else {
+            @if (localMailbox) {
+              <details class="mailbox">
+                <summary (click)="run('loadInbox')">Ouvrir la boîte email de démonstration</summary>
+                @for (mail of inbox(); track mail.challengeId) {
+                  <div class="mail">
+                    <strong>{{ mail.code }}</strong>
+                  </div>
+                }
+              </details>
+            }
+            <label for="vault-code">Code du coffre · valable 10 minutes</label>
+            <input
+              id="vault-code"
+              class="code-input"
+              [(ngModel)]="code"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="5"
+            />
+            <button class="text-button" [disabled]="busy()" (click)="run('requestVaultCode')">
+              Renvoyer le code après 60 secondes
+            </button>
+            <div class="recovery">
+              <strong>Nouveau secret de récupération</strong>
+              <p>Conservez-le en lieu sûr. Ne le partagez jamais, même en capture d’écran.</p>
+              <code>{{ generatedSecret }}</code>
+              <button class="secondary wide" (click)="downloadSecret()">
+                Télécharger mon nouveau secret
+              </button>
+              <label class="checkbox"
+                ><input id="saved-secret" type="checkbox" [(ngModel)]="secretSaved" />J’ai conservé
+                ce nouveau secret.</label
+              >
+            </div>
+            <button
+              id="vault-confirm"
+              class="primary wide"
+              [disabled]="busy() || !secretSaved || code.length !== 5"
+              (click)="run('replaceVault')"
+            >
+              Réinitialiser définitivement mon coffre
+            </button>
+          }
+          <button class="text-button" [disabled]="busy()" (click)="cancelVaultReset()">
+            Annuler et revenir
+          </button>
+        } @else if (vaultReadFailed() && !manualRecovery) {
+          <h2>Votre coffre est indisponible.</h2>
+          <p>
+            Murmure n’a pas pu lire la clé dans ce navigateur. Réessayez l’ouverture automatique
+            sans saisir votre secret.
+          </p>
+          <button
+            id="retry-vault"
+            class="primary wide"
+            [disabled]="busy()"
+            (click)="run('initialize')"
+          >
+            Réessayer l’ouverture automatique
+          </button>
+          <button class="text-button" [disabled]="busy()" (click)="manualRecovery = true">
+            Utiliser un autre appareil ou mon secret
+          </button>
+        } @else {
+          <h2>Retrouver mes conversations.</h2>
+          <p>
+            Vous êtes connecté avec le compte <strong>{{ '@' + me()!.handle }}</strong>. Ce
+            navigateur ne retrouve pas la clé du coffre du
+            {{ me()!.backupAt | date: 'dd/MM/yyyy à HH:mm' }}. Autorisez-le depuis un appareil où
+            vos messages sont accessibles ou utilisez votre fichier de récupération.
+          </p>
+          <input
+            hidden
+            #recoveryFile
+            id="recovery-file"
+            type="file"
+            accept=".txt,text/plain"
+            (change)="run('openRecoveryFile', recoveryFile)"
+          />
+          <button
+            type="button"
+            class="secondary wide"
+            [disabled]="busy()"
+            (click)="recoveryFile.click()"
+          >
+            Ouvrir avec mon fichier de récupération
+          </button>
+          <small>Le fichier est lu uniquement sur cet appareil.</small>
+          <label for="recovery">Ou collez votre secret de récupération</label>
+          <input
+            id="recovery"
+            type="password"
+            [(ngModel)]="recoveryInput"
+            placeholder="Votre secret personnel"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button
+            class="primary wide"
+            [disabled]="busy() || !recoveryInput"
+            (click)="run('recoverAccountKey')"
+          >
+            Ouvrir mon coffre
+          </button>
+          <div class="divider">ou</div>
+          <button class="secondary wide" [disabled]="busy()" (click)="run('requestPair')">
+            Autoriser depuis un appareil connecté
+          </button>
+          @if (!pairing) {
+            <button
+              class="text-button"
+              id="vault-start"
+              [disabled]="busy()"
+              (click)="resettingVault = true; recoveryInput = ''; notice.set('')"
+            >
+              Continuer sans mes anciens messages
+            </button>
+          }
+          @if (pairing) {
+            <div class="recovery">
+              <strong>Sur votre ancien appareil</strong>
+              <p>
+                Ouvrez « Mon espace », puis actualisez les demandes. Comparez cette empreinte avant
+                d'autoriser :
+              </p>
+              <code>{{ pairingFingerprint }}</code><small
+                >En attente d'autorisation · valable 10 minutes.</small
+              >
+            </div>
+          }
+        }
+        <button class="text-button" [disabled]="busy()" (click)="run('logout')">
+          Se déconnecter
+        </button>
+      </section>
+    </main>
+  } @else {
+    <main class="messenger" [class.conversation-open]="selected()" [attr.aria-busy]="busy()">
+      <aside class="sidebar">
+        <div class="sidebar-title">
+          <div>
+            <span class="eyebrow">VOTRE ESPACE PRIVÉ</span>
+            <h2>
+              Conversations<span>{{ conversations().length }}</span>
+            </h2>
+          </div>
+          <button
+            class="icon-button"
+            title="Mon espace"
+            aria-label="Mon espace"
+            (click)="run('loadSettings')"
+          >
+            ⚙
+          </button>
+        </div>
+        <form class="contact-search" (ngSubmit)="run('startConversation')">
+          <span>⌕</span
+          ><input
+            [(ngModel)]="contact"
+            name="contact"
+            aria-label="Pseudonyme du contact"
+            placeholder="Ajouter un @pseudonyme"
+            autocomplete="off"
+          /><button
+            type="submit"
+            [disabled]="busy() || !contact"
+            aria-label="Ouvrir la conversation"
+          >
+            ↗
+          </button>
+        </form>
+        <div class="conversation-list">
+          @for (c of conversations(); track c.id) {
+            <button
+              class="conversation-row"
+              [disabled]="busy() && !selected()"
+              [class.active]="selected()?.id === c.id"
+              [class.has-unread]="c.unreadCount > 0 || c.missedCallCount > 0"
+              (click)="run('select', c)"
+            >
+              <span class="avatar" [class.online]="c.online">{{
+                initials(c.peer.displayName)
+              }}</span><span class="conversation-info"
+                ><strong>{{ c.peer.displayName }}</strong
+                ><small>{{ '@' + c.peer.handle }}</small>
+                @if (c.missedCallCount && !c.changedFingerprint) {
+                  <small class="missed-badge" role="status"
+                    ><svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M4 4v8h8M4 12l6-6 5 5 6-6" /></svg
+                    >{{ c.missedCallCount }}
+                    {{ c.missedCallCount === 1 ? 'appel manqué' : 'appels manqués' }}</small
+                  >
+                } @else {
+                  <small>{{ conversationStatusLabel(c) }}</small>
+                }</span
+              ><span class="conversation-meta"
+                ><time>{{ c.lastAt | date: 'HH:mm' }}</time>
+                @if (c.unreadCount > 0) {
+                  <span
+                    class="unread-badge"
+                    [attr.aria-label]="c.unreadCount + ' messages non lus'"
+                    >{{ c.unreadCount }}</span
+                  >
+                }
+              </span>
+            </button>
+          } @empty {
+            <div class="list-empty">
+              Les belles conversations<br />commencent par un bonjour.<small
+                >Ajoutez le pseudonyme d'un proche.</small
+              >
+            </div>
+          }
+        </div>
+        <div class="self">
+          <span class="avatar self-avatar">{{ initials(me()!.displayName) }}</span><span
+            ><strong>{{ me()!.displayName }}</strong
+            ><small>{{ '@' + me()!.handle }}</small></span
+          ><button
+            class="icon-button"
+            aria-label="Copier mon lien de contact"
+            title="Copier mon lien"
+            (click)="run('shareContactLink')"
+          >
+            ↗
+          </button>
+        </div>
+      </aside>
+      <section class="chat">
+        @if (selected(); as c) {
+          <header class="chat-header">
+            <button
+              class="icon-button back"
+              aria-label="Retour aux conversations"
+              (click)="showPeerProfile() ? showPeerProfile.set(false) : leaveConversation()"
+            >
+              ←</button
+            ><button
+              type="button"
+              class="peer-profile-link"
+              aria-label="Voir le profil du contact"
+              (click)="openPeerProfile()"
+            >
+              <span class="avatar">{{ initials(c.peer.displayName) }}</span>
+              <div>
+                <h2>{{ c.peer.displayName }}</h2>
+                <small
+                  ><span class="presence-dot" [class.is-online]="peerOnline()"></span
+                  >{{
+                    !connected()
+                      ? 'Connexion interrompue'
+                      : c.status === 'Accepted'
+                        ? peerOnline()
+                          ? 'En ligne'
+                          : 'Hors ligne'
+                        : 'Présence masquée'
+                  }}</small
+                >
+              </div>
+            </button>
+            @if (c.status === 'Accepted' && !c.changedFingerprint) {
+              <div class="dial">
+                <button
+                  aria-label="Appel audio"
+                  title="Appel audio"
+                  [disabled]="!connected() || phone.occupied() || !!phone.active()"
+                  (click)="phone.start(c, false)"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M4 3h4l2 5-3 2a16 16 0 0 0 7 7l2-3 5 2v4c0 1-1 2-3 1C9 19 4 14 3 6q-.5-3 1-3Z"
+                    />
+                  </svg>
+                </button>
+                <button
+                  aria-label="Appel vidéo"
+                  title="Appel vidéo"
+                  [disabled]="!connected() || phone.occupied() || !!phone.active()"
+                  (click)="phone.start(c, true)"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="2" y="5" width="14" height="14" rx="3" />
+                    <path d="m16 10 6-4v12l-6-4" />
+                  </svg>
+                </button>
+              </div>
+            }
+            <button
+              aria-label="Actualiser"
+              class="text-button refresh"
+              (click)="run('refreshConversation')"
+              [disabled]="busy()"
+            >
+              Actualiser
+            </button>
+          </header>
+          @if (showPeerProfile()) {
+            <section class="peer-profile-page" aria-label="Profil du contact">
+              <button type="button" class="text-button" (click)="showPeerProfile.set(false)">
+                ← Retour à la conversation
+              </button>
+              <span class="avatar profile-avatar">{{ initials(c.peer.displayName) }}</span>
+              <h2>{{ c.peer.displayName }}</h2>
+              <p>{{ '@' + c.peer.handle }}</p>
+              <p>{{ conversationStatusLabel(c) }}</p>
+              @if (c.status === 'Accepted') {
+                <p>{{ peerOnline() ? 'En ligne' : 'Hors ligne' }}</p>
+              }
+              <p class="profile-privacy">
+                Son adresse email et ses informations de connexion restent privées.
+              </p>
+              @if (c.status !== 'Blocked') {
+                <button
+                  type="button"
+                  class="text-button danger profile-block"
+                  [disabled]="busy()"
+                  (click)="run('decideConversation', 'block')"
+                >
+                  Bloquer ce contact
+                </button>
+              }
+            </section>
+          } @else {
+            <div class="encryption-strip">
+              ◇ Messages chiffrés de bout en bout
+              <details>
+                <summary>Vérifier</summary>
+                <p>Comparez les empreintes avec votre contact par un autre canal.</p>
+                <strong>Votre empreinte</strong><code>{{ myFingerprint }}</code
+                ><strong>Son empreinte</strong><code>{{ peerFingerprint }}</code>
+              </details>
+            </div>
+            @if (c.status !== 'Accepted') {
+              <section class="conversation-consent" aria-label="Demande de conversation">
+                <h3>{{ conversationStatusLabel(c) }}</h3>
+                @if (c.status === 'NotRequested') {
+                  <p>Un accord est nécessaire avant le premier message.</p>
+                  <button
+                    class="primary"
+                    [disabled]="busy()"
+                    (click)="run('requestExistingConversation')"
+                  >
+                    Envoyer une demande
+                  </button>
+                }
+                @if (c.status === 'Pending' && c.requestedBy !== me()!.id) {
+                  <p>
+                    {{ c.peer.displayName }} souhaite discuter avec vous. Votre présence reste
+                    masquée jusqu’à votre accord.
+                  </p>
+                  <button
+                    class="primary"
+                    [disabled]="busy()"
+                    (click)="run('decideConversation', 'accept')"
+                  >
+                    Accepter
+                  </button>
+                  <button
+                    class="secondary"
+                    [disabled]="busy()"
+                    (click)="run('decideConversation', 'decline')"
+                  >
+                    Refuser
+                  </button>
+                }
+                @if (c.status === 'Pending' && c.requestedBy === me()!.id) {
+                  <p>Vous pourrez écrire après acceptation de votre demande.</p>
+                }
+                @if (c.status === 'Declined') {
+                  <p>Cette demande a été refusée. Aucun message ne peut être envoyé.</p>
+                }
+                @if (c.status === 'Blocked') {
+                  <p>Les messages, la saisie et la présence ne sont plus partagés.</p>
+                }
+              </section>
+            }
+            @if (c.changedFingerprint) {
+              <section class="conversation-consent key-change" role="alert">
+                <h3>La clé de {{ c.peer.displayName }} a changé</h3>
+                <p>
+                  Ce contact a réinitialisé son coffre. Comparez cette empreinte avec lui par un
+                  autre canal avant de poursuivre.
+                </p>
+                <code>{{ c.changedFingerprint }}</code>
+                <button
+                  class="primary"
+                  id="approve-key"
+                  [disabled]="busy()"
+                  (click)="run('acceptChangedKey', c)"
+                >
+                  J’ai vérifié cette empreinte
+                </button>
+                <button class="secondary" (click)="leaveConversation()">Plus tard</button>
+              </section>
+            } @else if (c.status === 'Accepted') {
+              <div
+                #messagePane
+                class="messages"
+                role="log"
+                aria-label="Messages de la conversation"
+              >
+                @if (hasOlder && messages().length) {
+                  <button class="older" [disabled]="busy()" (click)="run('loadMessages', true)">
+                    Charger les messages précédents
+                  </button>
+                }
+                @if (olderCalls()) {
+                  <button class="older" [disabled]="busy()" (click)="run('loadCalls', true)">
+                    Charger les appels précédents
+                  </button>
+                }
+                @for (entry of timeline(); track entry.key) {
+                  @if (entry.call; as record) {
+                    <app-call-entry
+                      [id]="entry.key"
+                      [record]="record"
+                      [disabled]="!connected() || phone.occupied() || !!phone.active() || busy()"
+                      (callback)="phone.start(c, record.video)"
+                    />
+                  } @else if (entry.message; as m) {
+                    <article
+                      [id]="'message-' + m.id"
+                      class="message-row"
+                      [class.mine]="m.senderId === me()!.id"
+                    >
+                      <div
+                        class="bubble"
+                        [class.invalid]="m.invalid"
+                        [class.deleted]="!!m.deletedAt"
+                        [class.has-reactions]="!!m.decryptedReactions?.length"
+                        appMessageGestures
+                        (replyGesture)="replyToMessage(m)"
+                        (menuGesture)="openMessageMenu(m)"
+                      >
+                        @for (q of m.quotes; track q.id) {
+                          <blockquote>
+                            <strong>{{
+                              q.senderId === me()!.id ? 'Vous' : c.peer.displayName
+                            }}</strong><span>{{ q.text }}</span
+                            ><small>Citation au moment de la réponse</small>
+                          </blockquote>
+                        }
+                        @if (m.audio) {
+                          <app-voice-player
+                            [messageId]="m.id"
+                            [source]="audioUrls()[m.id] || ''"
+                            [duration]="m.audio.duration"
+                            [listened]="!!m.playedAt"
+                            [disabled]="busy() || !!m.pending || !!m.failed"
+                            (load)="run('loadVoice', m)"
+                            (started)="onVoiceStarted(m)"
+                            (finished)="playNextVoice(m)"
+                          />
+                        } @else {
+                          @if (m.attachment) {
+                            @if (m.pending || m.failed) {
+                              <p>
+                                {{ m.attachment.kind === 'photo' ? 'Photo' : m.attachment.name }}
+                              </p>
+                            } @else {
+                              <app-attachment-viewer [message]="m" [fetchFile]="loadFile" />
+                            }
+                          }
+                          @if (m.text) {
+                            <p>{{ m.text }}</p>
+                          }
+                        }
+                        @if (m.decryptedReactions?.length) {
+                          <div class="reaction-chips">
+                            @for (reaction of m.decryptedReactions; track reaction.userId) {
+                              <button
+                                type="button"
+                                [attr.aria-label]="
+                                  reaction.emoji +
+                                  (reaction.userId === me()!.id
+                                    ? ' — votre réaction'
+                                    : ' — réaction du contact')
+                                "
+                                (click)="openMessageMenu(m)"
+                              >
+                                {{ reaction.emoji }}
+                              </button>
+                            }
+                          </div>
+                        }
+                        <div class="message-meta">
+                          @if (m.editedAt && !m.deletedAt) {
+                            <span>modifié</span>
+                          }
+                          <time>{{ m.createdAt | date: 'HH:mm' }}</time>
+                          @if (m.senderId === me()!.id) {
+                            <span
+                              [class.receipt-read]="m.readAt"
+                              [attr.aria-label]="
+                                m.readAt ? 'Lu' : m.deliveredAt ? 'Reçu' : 'Envoyé'
+                              "
+                              >{{
+                                m.pending ? '◷' : m.failed ? '!' : m.deliveredAt ? '✓✓' : '✓'
+                              }}</span
+                            >
+                          }
+                        </div>
+                        @if (archived(m)) {
+                          <small>Avant le changement de clé</small>
+                        } @else if (!m.deletedAt && !m.invalid && !m.pending && !m.failed) {
+                          <div class="message-actions">
+                            <button
+                              class="message-menu-trigger"
+                              aria-label="Options du message"
+                              aria-haspopup="dialog"
+                              (click)="openMessageMenu(m)"
+                            >
+                              •••
+                            </button>
+                          </div>
+                        }
+                        @if (m.failed) {
+                          <button class="retry" (click)="run('retryMessage', m)">
+                            Réessayer l'envoi
+                          </button>
+                        }
+                      </div>
+                    </article>
+                  }
+                } @empty {
+                  <div class="conversation-empty">
+                    <span>✦</span>
+                    <h3>Votre conversation commence ici.</h3>
+                    <p>Un premier mot, et le reste vous appartient.</p>
+                  </div>
+                }
+              </div>
+              <div class="typing">{{ typing() ? c.peer.displayName + ' écrit…' : '' }}</div>
+              <footer class="composer-area">
+                @if (editing) {
+                  <div class="compose-context">
+                    Modifier votre message <button (click)="cancelEdit()">Annuler</button>
+                  </div>
+                }
+                @if (quotes.length) {
+                  <div class="quote-selection">
+                    <span>Réponse à {{ quotes.length }} message(s)</span
+                    ><button (click)="quotes = []">Effacer</button>
+                    @for (q of quotes; track q.id) {
+                      <small>{{ q.text }}</small>
+                    }
+                  </div>
+                }
+                @if (emojiPickerOpen() && !layout.handheld()) {
+                  <section class="emoji-picker" aria-label="Choisir un emoji">
+                    <header>
+                      <strong>Emojis</strong
+                      ><button
+                        type="button"
+                        aria-label="Fermer les emojis"
+                        (click)="emojiPickerOpen.set(false)"
+                      >
+                        ×
+                      </button>
+                    </header>
+                    <div class="emoji-grid">
+                      @for (emoji of emojis; track emoji) {
+                        <button
+                          type="button"
+                          [attr.aria-label]="'Insérer ' + emoji"
+                          (click)="insertEmoji(emoji)"
+                        >
+                          {{ emoji }}
+                        </button>
+                      }
+                    </div>
+                  </section>
+                }
+                @if (fileDraft(); as file) {
+                  <div class="file-draft">
+                    @if (filePreview()) {
+                      <img [src]="filePreview()" alt="Aperçu de la photo" />
+                    }
+                    <div>
+                      <strong>{{ file.kind === 'photo' ? 'Photo' : file.name }}</strong><small
+                        >{{ file.blob.size / 1024 | number: '1.0-0' }} Ko · Légende
+                        facultative</small
+                      >
+                    </div>
+                    <button
+                      type="button"
+                      [disabled]="busy()"
+                      (click)="setFile(null)"
+                      aria-label="Retirer la pièce jointe"
+                    >
+                      ×
+                    </button>
+                  </div>
+                }
+                @if (!editing && !fileDraft()) {
+                  <app-voice-recorder
+                    [conversationId]="c.id"
+                    [disabled]="busy()"
+                    (voiceReady)="run('sendVoice', $event)"
+                  />
+                }
+                <form class="composer" (ngSubmit)="!ime && run('sendMessage')">
+                  @if (!editing && !fileDraft()) {
+                    <app-attachment-picker
+                      [conversationId]="c.id"
+                      (preparing)="preparingFile.set($event)"
+                      [disabled]="
+                        busy() ||
+                        !!voiceRecorder?.starting() ||
+                        !!voiceRecorder?.recording() ||
+                        !!voiceRecorder?.previewUrl()
+                      "
+                      (prepared)="setFile($event)"
+                      (problem)="notice.set($event)"
+                    />
+                  }
+                  <button
+                    type="button"
+                    class="emoji-toggle"
+                    aria-label="Choisir un emoji"
+                    [attr.aria-expanded]="emojiPickerOpen()"
+                    (click)="emojiPickerOpen.set(!emojiPickerOpen())"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M8 14a4.5 4.5 0 0 0 8 0M8.5 8.5h.01M15.5 8.5h.01" />
+                    </svg>
+                  </button>
+                  <textarea
+                    name="draft"
+                    [(ngModel)]="draft"
+                    [appAutoResize]="draft"
+                    (input)="composing()"
+                    (keydown)="keydown($event)"
+                    (compositionstart)="ime = true"
+                    (compositionend)="ime = false"
+                    [attr.enterkeyhint]="layout.handheld() ? 'enter' : 'send'"
+                    aria-label="Votre message"
+                    [placeholder]="fileDraft() ? 'Ajouter une légende…' : 'Écrivez un message…'"
+                    maxlength="4000"
+                    rows="1"
+                  ></textarea>
+                  @if (draft.trim() || editing || fileDraft()) {
+                    <button
+                      type="submit"
+                      class="send"
+                      (pointerdown)="layout.handheld() && $event.preventDefault()"
+                      [disabled]="busy() || preparingFile() || (!draft.trim() && !fileDraft())"
+                      aria-label="Envoyer le message"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M3 3.5 22 12 3 20.5v-6.6L16 12 3 10.1Z" />
+                      </svg>
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      class="microphone composer-microphone"
+                      aria-label="Enregistrer un message vocal"
+                      title="Enregistrer un message vocal"
+                      [disabled]="
+                        busy() ||
+                        preparingFile() ||
+                        voiceRecorder?.starting() ||
+                        voiceRecorder?.recording() ||
+                        !!voiceRecorder?.previewUrl()
+                      "
+                      (click)="voiceRecorder?.start()"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <rect x="9" y="2" width="6" height="13" rx="3" />
+                        <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8" />
+                      </svg>
+                    </button>
+                  }
+                </form>
+                <div class="composer-caption">
+                  <span>{{
+                    connected() ? '● Connexion en direct' : '○ Connexion interrompue'
+                  }}</span><span>Entrée pour envoyer · Maj + Entrée pour une ligne</span>
+                </div>
+              </footer>
+            }
+          }
+        } @else {
+          <div class="empty-state">
+            <div class="empty-mark">m<span>◇</span></div>
+            <span class="eyebrow">À L'ABRI DU BRUIT</span>
+            <h1>Vos mots.<br /><em>Votre espace.</em></h1>
+            <p>
+              Retrouvez un proche avec son pseudonyme<br />ou partagez votre lien pour commencer.
+            </p>
+            <button class="primary" (click)="run('shareContactLink')">Partager mon lien ↗</button
+            ><small>◇ Vos messages restent entre vous.</small>
+          </div>
+        }
+      </section>
+    </main>
+    @if (showSettings()) {
+      <div class="modal-backdrop" (click)="showSettings.set(false)">
+        <section
+          class="settings"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mon espace"
+          (click)="$event.stopPropagation()"
+        >
+          <header>
+            <div>
+              <span class="eyebrow">MURMURE</span>
+              <h2>Mon espace</h2>
+            </div>
+            <button class="icon-button" aria-label="Fermer" (click)="showSettings.set(false)">
+              ×
+            </button>
+          </header>
+          <div class="profile-settings">
+            <span class="avatar">{{ initials(me()!.displayName) }}</span>
+            <div>
+              <strong>{{ me()!.displayName }}</strong><small>{{ '@' + me()!.handle }}</small>
+            </div>
+            <button class="secondary" (click)="run('shareContactLink')">Copier mon lien</button>
+          </div>
+          <section class="reminder-panel">
+            <h3>Rappel par email</h3>
+            <label
+              ><input
+                type="checkbox"
+                [disabled]="busy()"
+                [ngModel]="reminderEnabled"
+                (ngModelChange)="toggleReminders($event)"
+              />
+              Me prévenir si un message reste non lu</label
+            >
+            @if (reminderEnabled) {
+              <label
+                >Délai après l’envoi (1 à 72 heures)
+                <input
+                  type="number"
+                  min="1"
+                  max="72"
+                  step="1"
+                  [disabled]="busy()"
+                  [(ngModel)]="reminderHours"
+                  (ngModelChange)="reminderFeedback.set('')"
+              /></label>
+              <label class="reminder-field">
+                <span
+                  >Objet <span>{{ reminderSubject.length }}/100</span></span
+                >
+                <input
+                  type="text"
+                  maxlength="100"
+                  [placeholder]="defaultReminderSubject"
+                  [disabled]="busy()"
+                  [(ngModel)]="reminderSubject"
+                  (ngModelChange)="reminderFeedback.set('')"
+                />
+              </label>
+              <label class="reminder-field">
+                <span
+                  >Message (facultatif) <span>{{ reminderBody.length }}/500</span></span
+                >
+                <textarea
+                  rows="3"
+                  maxlength="500"
+                  placeholder="Laisser vide pour envoyer uniquement l’objet"
+                  [disabled]="busy()"
+                  [(ngModel)]="reminderBody"
+                  (ngModelChange)="reminderFeedback.set('')"
+                ></textarea>
+              </label>
+              <div class="reminder-preview" role="group" aria-label="Aperçu de l’email">
+                <small>Aperçu · {{ reminderSender }}</small>
+                <strong>{{ reminderSubject.trim() || defaultReminderSubject }}</strong>
+                @if (reminderBody.trim()) {
+                  <p>{{ reminderBody.trim() }}</p>
+                }
+              </div>
+              <p>
+                Un seul email pour les messages en attente. L’adresse d’envoi reste visible. Ce
+                texte est enregistré sur le serveur. Évite les informations privées.
+              </p>
+              @if (emailDelivery() === 'local') {
+                <p>Mode démo · Aucun email réel ne sera envoyé.</p>
+              }
+              <button class="secondary" [disabled]="busy()" (click)="run('saveReminders')">
+                Enregistrer
+              </button>
+            }
+            <small role="status">{{ reminderFeedback() }}</small>
+          </section>
+          <h3>Mon coffre</h3>
+          <p>
+            Vos messages sont conservés chiffrés. Votre secret ouvre la sauvegarde de votre clé sur
+            un nouvel appareil. Gardez-le hors de Murmure.
+          </p>
+          <small>Clé sauvegardée le {{ me()!.backupAt | date: 'dd/MM/yyyy à HH:mm' }}</small>
+          <details>
+            <summary>Voir mon empreinte de sécurité</summary>
+            <code>{{ myFingerprint }}</code>
+          </details>
+          <h3>Appareils connectés</h3>
+          @for (s of sessions(); track s.id) {
+            <div class="session-row">
+              <span
+                ><strong>{{ s.label }}</strong
+                ><small
+                  >{{ s.id === me()!.sessionId ? 'Cet appareil' : 'Autre appareil' }} · connexion le
+                  {{ s.createdAt | date: 'dd/MM à HH:mm' }} · expiration
+                  {{ s.expiresAt | date: 'dd/MM/yyyy' }}</small
+                ></span
+              >
+              @if (s.id !== me()!.sessionId) {
+                <button class="text-button danger" (click)="run('revoke', s.id)">Révoquer</button>
+              }
+            </div>
+          }
+          <h3>Autoriser un nouvel appareil</h3>
+          <p>Comparez l'empreinte affichée sur les deux appareils avant toute autorisation.</p>
+          <button class="secondary" [disabled]="busy()" (click)="run('loadSettings')">
+            Actualiser les demandes
+          </button>
+          @for (p of pairs(); track p.id) {
+            @if (p.sessionId !== me()!.sessionId) {
+              <div class="pair-request">
+                <code>{{ pairFingerprints[p.id] }}</code><button
+                  class="primary"
+                  [disabled]="busy()"
+                  (click)="run('approvePair', p)"
+                >
+                  Comparer et autoriser
+                </button>
+              </div>
+            }
+          }
+          <h3>Notifications discrètes</h3>
+          <p>
+            Affiche seulement « Nouvelle activité », tant que le site reste ouvert. Le son et
+            l'affichage dépendent de votre navigateur.
+          </p>
+          <button class="secondary" (click)="run('enableNotifications')">
+            {{ notificationEnabled ? 'Notifications activées' : 'Autoriser les notifications' }}
+          </button>
+          <h3>Appels hors du site</h3>
+          @if (pushKey()) {
+            <p>
+              Notifications d’appels entrants et manqués sur cet appareil, même lorsque le site est
+              fermé si le système le permet. Le service Push de votre navigateur reçoit un signal
+              générique et peut observer son horaire.
+            </p>
+            <p>
+              Le son dépend du mode silencieux et des réglages de notification. Touchez l’alerte
+              pour décrocher dans Murmure.
+            </p>
+            <button class="secondary" [disabled]="busy()" (click)="run('togglePush')">
+              {{
+                callPushEnabled()
+                  ? 'Désactiver les alertes d’appel'
+                  : 'Autoriser les alertes d’appel'
+              }}
+            </button>
+          } @else {
+            <p class="push-help" role="status">{{ pushHelp() }}</p>
+          }
+          <div class="settings-footer">
+            <p>
+              Votre clé reste sur ce navigateur après déconnexion. Sur un appareil partagé,
+              choisissez « Oublier ce navigateur ».
+            </p>
+            <button class="secondary wide" id="logout" [disabled]="busy()" (click)="run('logout')">
+              Se déconnecter
+            </button>
+            <button
+              class="text-button danger"
+              id="forget-browser"
+              [disabled]="busy()"
+              (click)="run('forgetBrowser')"
+            >
+              Oublier ce navigateur et se déconnecter
+            </button>
+          </div>
+        </section>
+      </div>
+    }
+  }
+  <footer class="page-footer">
+    <span>Murmure · Vos conversations, simplement.</span><span>Conçu pour se retrouver.</span>
+  </footer>
+</div>
+
+@if (actionMessage(); as message) {
+  <div class="message-menu-backdrop" (click)="closeMessageMenu()">
+    <section
+      class="message-menu"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Options du message"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="reaction-picker" aria-label="Réagir au message">
+        @for (emoji of reactionEmojis; track emoji) {
+          <button
+            type="button"
+            [disabled]="busy()"
+            [attr.aria-label]="'Réagir avec ' + emoji"
+            (click)="run('reactToMessage', emoji)"
+          >
+            {{ emoji }}
+          </button>
+        }
+      </div>
+      <button type="button" (click)="replyToMessage(message)">↩ Répondre</button>
+      @if (message.senderId === me()?.id && !message.audio && !message.attachment && !fileDraft()) {
+        <button type="button" (click)="editFromMenu(message)">✎ Modifier</button>
+      }
+      @if (message.senderId === me()?.id) {
+        <button
+          type="button"
+          class="danger delete-message"
+          [disabled]="busy()"
+          (click)="run('deleteMessage', message)"
+        >
+          Supprimer pour tout le monde
+        </button>
+      }
+      <button type="button" (click)="messageInfo.set(message); closeMessageMenu()">ⓘ Infos</button>
+      <button type="button" (click)="closeMessageMenu()">Fermer</button>
+    </section>
+  </div>
+}
+
+@if (messageInfo(); as message) {
+  <div class="message-menu-backdrop" (click)="messageInfo.set(null)">
+    <section
+      class="message-menu"
+      role="dialog"
+      aria-label="Infos du message"
+      (click)="$event.stopPropagation()"
+    >
+      <h3>Infos du message</h3>
+      <p>Envoyé : {{ message.createdAt | date: 'dd/MM/yyyy HH:mm:ss OOOO' }}</p>
+      <p>
+        Reçu :
+        {{
+          message.deliveredAt
+            ? (message.deliveredAt | date: 'dd/MM/yyyy HH:mm:ss OOOO')
+            : 'Pas encore confirmé'
+        }}
+      </p>
+      <p>
+        Lu :
+        {{
+          message.readAt
+            ? (message.readAt | date: 'dd/MM/yyyy HH:mm:ss OOOO')
+            : 'Pas encore confirmé'
+        }}
+      </p>
+      @if (message.audio) {
+        <p>
+          Écouté :
+          {{
+            message.playedAt
+              ? (message.playedAt | date: 'dd/MM/yyyy HH:mm:ss OOOO')
+              : 'Pas encore confirmé'
+          }}
+        </p>
+        <p>Taille chiffrée : {{ (message.audioBytes || 0) / 1024 | number: '1.1-1' }} Ko</p>
+      }
+      <small>Heures locales de cet appareil.</small>
+      <button (click)="messageInfo.set(null)">Fermer</button>
+    </section>
+  </div>
+}
